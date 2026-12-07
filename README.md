@@ -24,11 +24,12 @@
 
 Локальный `docker-compose.yml` поднимает только PostgreSQL и Redis. Само приложение запускается отдельно.
 
+Создайте `.env` в корне проекта по образцу `.env.example`. Команды ниже запускаются из корня проекта.
+
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-mkdir -p ~/.config/arbivision
-docker compose --env-file ~/.config/arbivision/.env up -d
+docker compose up -d
 .venv/bin/python -m alembic upgrade head
 APP_RUNTIME_MODE=api .venv/bin/python -m uvicorn arbitrage_bot.main:app --host 127.0.0.1 --port 8000
 ```

@@ -1,6 +1,5 @@
 import os
 import unittest
-from pathlib import Path
 
 from sqlalchemy import func
 from sqlalchemy import select
@@ -9,9 +8,8 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.ext.asyncio import create_async_engine
 
 from arbitrage_bot.core.config import settings
+from arbitrage_bot.core.env_loader import ENV_FILE_PATH
 from arbitrage_bot.models.orm import Market
-
-ENV_FILE_PATH = Path.home() / ".config" / "arbivision" / ".env"
 
 
 def _load_env_file(path):

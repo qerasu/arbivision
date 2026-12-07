@@ -1,13 +1,11 @@
 import os
-from pathlib import Path
 from urllib.parse import quote, quote_plus
 
+from arbitrage_bot.core.env_loader import ENV_FILE_PATH
 from arbitrage_bot.core.env_loader import load_env_file
 
-ENV_FILE_PATH = Path.home() / ".config" / "arbivision" / ".env"
 
-
-load_env_file(os.path.expanduser(str(ENV_FILE_PATH)))
+load_env_file(ENV_FILE_PATH)
 
 
 def _get_int_setting(name, default):

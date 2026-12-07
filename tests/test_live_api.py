@@ -1,12 +1,10 @@
 import json
 import os
 import unittest
-from pathlib import Path
 from urllib import request
 
+from arbitrage_bot.core.env_loader import ENV_FILE_PATH
 from arbitrage_bot.core.env_loader import load_env_file
-
-ENV_FILE_PATH = Path.home() / ".config" / "arbivision" / ".env"
 
 
 def _base_url():
