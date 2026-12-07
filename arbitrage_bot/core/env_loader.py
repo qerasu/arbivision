@@ -1,4 +1,7 @@
 import os
+from pathlib import Path
+
+ENV_FILE_PATH = Path(__file__).resolve().parents[2] / ".env"
 
 
 def load_env_file(path):

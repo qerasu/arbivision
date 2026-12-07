@@ -87,7 +87,7 @@ def _format_alert_message(opportunity, pair, market_a, market_b, language=None, 
     profit = _format_money(opportunity.net_profit)
     spread = f"{opportunity.net_roi * 100:.2f}%"
     capital = _format_money(opportunity.capital_required)
-    shares = _format_shares(opportunity.shares)
+    poly_shares, predict_shares = _format_order_quantities(opportunity)
     leg_1_cost = _format_money(opportunity.avg_price_leg_1 * opportunity.shares)
     leg_2_cost = _format_money(opportunity.avg_price_leg_2 * opportunity.shares)
     leg_1_price = _format_leg_price_details(opportunity, 1, language=language)
@@ -106,9 +106,9 @@ def _format_alert_message(opportunity, pair, market_a, market_b, language=None, 
         f"📈 {translate(language, 'Spread', 'Спред')}: {spread}\n"
         f"💵 {translate(language, 'Volume', 'Объём')}: {capital}\n"
         f"{expires}\n\n"
-        f"🧾 {translate(language, f'Buy {shares} shares each', f'Купить по {shares} shares')}:\n"
-        f"• {direction['leg_1_label']} {translate(language, 'on', 'на')} Polymarket: {leg_1_price} = {leg_1_cost}\n"
-        f"• {direction['leg_2_label']} {translate(language, 'on', 'на')} Predict.Fun: {leg_2_price} = {leg_2_cost}\n"
+        f"🧾 {translate(language, 'Order sizes in shares', 'Размеры заявок в контрактах')}\n"
+        f"• Polymarket {direction['leg_1_label']} × {poly_shares} · {leg_1_price} = {leg_1_cost}\n"
+        f"• Predict.Fun {direction['leg_2_label']} × {predict_shares} · {leg_2_price} = {leg_2_cost}\n"
         f"📊 {translate(language, 'Volumes ratio', 'Соотношение объёмов')}: {volumes_ratio}x\n\n"
         f"🔗 {translate(language, 'Open markets', 'Открыть рынки')}:\n{links}"
     )
@@ -140,13 +140,10 @@ def _build_alert_digest_message(items, language=None):
             f"{_format_money(getattr(opportunity, 'capital_required', 0.0))}"
         )
         direction = _describe_direction(getattr(opportunity, "direction", None), item["pair"])
-        shares = _format_shares(getattr(opportunity, "shares", 0.0))
-        orders = translate(
-            language,
-            f"🧾 Buy {shares} shares each: Polymarket {html.escape(direction['leg_1_label'])} · "
-            f"Predict.Fun {html.escape(direction['leg_2_label'])}",
-            f"🧾 Купить по {shares} shares: Polymarket {html.escape(direction['leg_1_label'])} · "
-            f"Predict.Fun {html.escape(direction['leg_2_label'])}",
+        poly_shares, predict_shares = _format_order_quantities(opportunity)
+        orders = (
+            f"🧾 Polymarket {html.escape(direction['leg_1_label'])} × {poly_shares} · "
+            f"Predict.Fun {html.escape(direction['leg_2_label'])} × {predict_shares}"
         )
         links = _format_market_links(market_a, market_b)
         line = (
@@ -335,13 +332,14 @@ def _format_leg_price_details(opportunity, leg_index, language=None):
     )
 
 
-def _format_shares(value):
-    rounded = round(float(value), 2)
-
-    if rounded.is_integer():
-        return str(int(rounded))
-
-    return f"{rounded:.2f}"
+def _format_order_quantities(opportunity):
+    shares = getattr(opportunity, "shares", 0.0)
+    calculation = getattr(opportunity, "calculation_json", None) or {}
+    predict_shares = calculation.get("predict_order_shares", shares)
+    return (
+        f"{float(shares):.6f}".rstrip("0").rstrip("."),
+        f"{float(predict_shares):.6f}".rstrip("0").rstrip("."),
+    )
 
 
 def _format_volumes_ratio(price_leg_1, price_leg_2, language=None):

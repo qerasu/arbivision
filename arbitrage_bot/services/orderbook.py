@@ -9,6 +9,7 @@ from arbitrage_bot.core.config import settings
 from arbitrage_bot.core.logging import get_logger
 from arbitrage_bot.core.observability import incr_counter
 from arbitrage_bot.models.orm import Market
+from arbitrage_bot.services.calculator import MarketTerms
 from arbitrage_bot.services.system_notifier import format_compact_error
 from arbitrage_bot.services.orderbook_stream import OrderbookStream
 from sqlalchemy.future import select
@@ -154,6 +155,7 @@ class OrderbookService:
             pf_drop_reasons,
             polymarket_books,
             prepared_pairs_retained=True,
+            market_map=market_map,
         )
 
 
@@ -170,7 +172,10 @@ class OrderbookService:
         return retained_pairs
 
 
-    def _build_orderbook_results(self, prepared_pairs, pf_orderbooks, pf_drop_reasons, polymarket_books, prepared_pairs_retained=False):
+    def _build_orderbook_results(
+        self, prepared_pairs, pf_orderbooks, pf_drop_reasons, polymarket_books,
+        prepared_pairs_retained=False, market_map=None,
+    ):
         if not prepared_pairs_retained:
             prepared_pairs = self._retain_pairs_with_predict_fun_orderbooks(
                 prepared_pairs,
@@ -200,6 +205,20 @@ class OrderbookService:
                 if drop_reason:
                     incr_counter(f"orderbook.drop.{drop_reason}")
                 continue
+
+            if market_map is not None:
+                markets = {
+                    market.platform: getattr(market, "raw_payload_json", None) or {}
+                    for market_id in (pair.market_id_a, pair.market_id_b)
+                    if (market := market_map.get(market_id)) is not None
+                }
+                poly_meta = markets.get("polymarket", {})
+                pf_meta = markets.get("predict_fun", {})
+                yes_token, no_token = self._polymarket_token_ids_for_pair(pair)
+                for direction, token_id in (("A_yes_B_no", yes_token), ("A_no_B_yes", no_token)):
+                    if direction in directions:
+                        poly_book = polymarket_books.get(str(token_id)) or {}
+                        directions[direction]["terms"] = self._market_terms(poly_meta, pf_meta, poly_book)
 
             results.append(
                 {
@@ -554,29 +573,53 @@ class OrderbookService:
 
         if not poly_yes_id or not poly_no_id:
             return None, "missing_outcome_mapping"
-        if not pf_yes_asks:
-            return None, "predict_fun_yes_asks_missing"
-        if not pf_no_asks:
-            return None, "predict_fun_no_asks_missing"
 
         poly_yes_asks = self._extract_asks(polymarket_books.get(str(poly_yes_id)))
         poly_no_asks = self._extract_asks(polymarket_books.get(str(poly_no_id)))
 
-        if not poly_yes_asks:
-            return None, "polymarket_yes_asks_missing"
-        if not poly_no_asks:
-            return None, "polymarket_no_asks_missing"
+        directions = {}
+        if poly_yes_asks and pf_no_asks:
+            directions["A_yes_B_no"] = {"poly": poly_yes_asks, "pf": pf_no_asks}
+        if poly_no_asks and pf_yes_asks:
+            directions["A_no_B_yes"] = {"poly": poly_no_asks, "pf": pf_yes_asks}
+        if directions:
+            return directions, None
 
-        return {
-            "A_yes_B_no": {
-                "poly": poly_yes_asks,
-                "pf": pf_no_asks,
-            },
-            "A_no_B_yes": {
-                "poly": poly_no_asks,
-                "pf": pf_yes_asks,
-            },
-        }, None
+        for asks, reason in (
+            (pf_yes_asks, "predict_fun_yes_asks_missing"),
+            (pf_no_asks, "predict_fun_no_asks_missing"),
+            (poly_yes_asks, "polymarket_yes_asks_missing"),
+            (poly_no_asks, "polymarket_no_asks_missing"),
+        ):
+            if not asks:
+                return None, reason
+
+
+    @staticmethod
+    def _market_terms(poly_meta, pf_meta, poly_book):
+        if poly_meta.get("acceptingOrders") is False:
+            return None
+        if pf_meta.get("tradingStatus") not in (None, "OPEN"):
+            return None
+
+        schedule = poly_meta.get("feeSchedule") or {}
+        try:
+            if poly_meta.get("feesEnabled") is False:
+                poly_rate, poly_exponent = 0.0, 1.0
+            else:
+                poly_rate = float(schedule["rate"])
+                poly_exponent = float(schedule["exponent"])
+            predict_rate = float(pf_meta["feeRateBps"]) / 10000
+            poly_minimum = float(poly_book.get("min_order_size") or poly_meta["orderMinSize"])
+        except (KeyError, TypeError, ValueError):
+            return None
+
+        if not (0 <= poly_rate <= 1 and 0 <= predict_rate <= 0.1):
+            return None
+        if not (isfinite(poly_exponent) and poly_exponent >= 0 and isfinite(poly_minimum) and poly_minimum > 0):
+            return None
+
+        return MarketTerms(poly_rate, poly_exponent, poly_minimum, predict_rate)
 
 
     def _extract_predict_fun_directional_asks(self, orderbook_payload):

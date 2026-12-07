@@ -394,6 +394,9 @@ class PredictFunAdapterTests(unittest.IsolatedAsyncioTestCase):
         args, kwargs = adapter._run_curl_process.await_args
         self.assertNotIn("secret-value", " ".join(args[0]))
         self.assertEqual(kwargs["stdin_payload"], b"x-api-key: secret-value")
+        self.assertEqual(args[0][1], "--disable")
+        self.assertIn("=https", args[0])
+        self.assertNotIn("--location", args[0])
 
 
     async def test_fetch_orderbook_uses_fast_timeout_profile(self):

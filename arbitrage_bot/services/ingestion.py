@@ -27,6 +27,12 @@ class IngestionService:
     MARKET_DEFINITION_RAW_FIELDS = (
         "conditionId",
         "polymarketConditionIds",
+        "acceptingOrders",
+        "tradingStatus",
+        "feesEnabled",
+        "feeSchedule",
+        "feeRateBps",
+        "orderMinSize",
         "title",
         "name",
         "groupItemTitle",

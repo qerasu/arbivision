@@ -45,7 +45,6 @@ class PredictFunAdapter(BaseAdapter):
             timeout=timeout,
             headers=headers,
             limits=limits,
-            verify=False,
         )
         self.last_fetch_partial = False
         self.last_fetch_complete = True
@@ -147,10 +146,11 @@ class PredictFunAdapter(BaseAdapter):
 
         curl_args = [
             "curl",
+            "--disable",
             "--silent",
             "--show-error",
             "--fail",
-            "--location",
+            "--proto", "=https",
             "--connect-timeout", str(connect_timeout_seconds),
             "--max-time", str(max_time_seconds),
         ]

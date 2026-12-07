@@ -221,6 +221,7 @@ class FanoutManagerTests(unittest.IsolatedAsyncioTestCase):
             max_capital=4.65,
             max_polymarket_capital=None,
             max_predict_fun_capital=None,
+            terms=None,
         )
         self.assertAlmostEqual(deliveries[0]["opportunity"].capital_required, 4.65)
         self.assertAlmostEqual(deliveries[0]["opportunity"].shares, 5.0)
