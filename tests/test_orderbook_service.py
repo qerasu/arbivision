@@ -6,6 +6,8 @@ from unittest.mock import AsyncMock, patch
 import httpx
 from arbitrage_bot.core.observability import reset_counters
 from arbitrage_bot.core.observability import snapshot_counters
+from arbitrage_bot.services.calculator import ArbitrageCalculator
+from arbitrage_bot.services.calculator import MarketTerms
 from arbitrage_bot.services.orderbook import OrderbookService
 
 
@@ -118,14 +120,14 @@ class OrderbookServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(drop_reason)
 
 
-    async def test_records_specific_drop_reason_for_missing_polymarket_no_asks(self):
+    async def test_keeps_one_direction_and_uses_its_market_terms(self):
         service = OrderbookService()
         service.predict_fun.fetch_orderbook = AsyncMock(
-            return_value={"data": {"asks": [[0.2, 5]], "bids": [[0.7, 6]]}}
+            return_value={"data": {"asks": [[0.2, 5]], "bids": [[0.7, 30]]}}
         )
         service.polymarket.fetch_books = AsyncMock(
             return_value=[
-                {"asset_id": "poly-yes", "asks": [{"price": "0.4", "size": "2"}]},
+                {"asset_id": "poly-yes", "asks": [{"price": "0.4", "size": "30"}], "min_order_size": "7"},
                 {"asset_id": "poly-no", "asks": []},
             ]
         )
@@ -139,19 +141,29 @@ class OrderbookServiceTests(unittest.IsolatedAsyncioTestCase):
                 "market_b": {"yes": "pf-yes", "no": "pf-no"},
             },
         )
-        db = FakeDbSession(
-            [
-                (100, "polymarket", "poly-100"),
-                (200, "predict_fun", "pf-200"),
-            ]
-        )
+        market_map = {
+            100: SimpleNamespace(
+                platform="polymarket", platform_market_id="poly-100",
+                raw_payload_json={"feesEnabled": True, "feeSchedule": {"rate": 0.05, "exponent": 1},
+                                  "orderMinSize": 5, "acceptingOrders": True},
+            ),
+            200: SimpleNamespace(
+                platform="predict_fun", platform_market_id="pf-200",
+                raw_payload_json={"feeRateBps": 200, "tradingStatus": "OPEN"},
+            ),
+        }
 
-        result = await service.fetch_orderbooks_for_pairs([pair], db)
-        counters = snapshot_counters()
+        try:
+            result = await service.fetch_orderbooks_for_pairs([pair], None, market_map=market_map)
+        finally:
+            await service.close()
 
-        self.assertEqual(result, [])
-        self.assertEqual(counters["orderbook.directional_books_unavailable"], 1)
-        self.assertEqual(counters["orderbook.drop.polymarket_no_asks_missing"], 1)
+        directions = result[0]["directions"]
+        self.assertEqual(list(directions), ["A_yes_B_no"])
+        self.assertEqual(directions["A_yes_B_no"]["terms"], MarketTerms(0.05, 1, 7, 0.02))
+        opportunity = ArbitrageCalculator().calculate_opportunities(directions)[0]
+        self.assertAlmostEqual(opportunity["shares"], 29.4)
+        self.assertEqual(opportunity["predict_order_shares"], 30)
 
 
     async def test_missing_predict_fun_orderbook_is_treated_as_absent_market(self):

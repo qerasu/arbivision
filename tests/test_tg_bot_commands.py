@@ -195,7 +195,7 @@ class TelegramBotCommandsTests(unittest.TestCase):
             shares=50.0,
             avg_price_leg_1=0.36,
             avg_price_leg_2=0.50,
-            calculation_json={},
+            calculation_json={"predict_order_shares": 51.020408},
         )
         pair = SimpleNamespace(match_score=1.0)
         market_a = SimpleNamespace(
@@ -223,9 +223,9 @@ class TelegramBotCommandsTests(unittest.TestCase):
         self.assertIn("📈 Spread: 14.00%", text)
         self.assertIn("💵 Volume: $43", text)
         self.assertIn("⏳ Ends on: 2026-03-28 (in 7 days)", text)
-        self.assertIn("🧾 Buy 50 shares each:", text)
-        self.assertIn("• NO on Polymarket: effective price $0.360 = $18", text)
-        self.assertIn("• YES on Predict.Fun: effective price $0.500 = $25", text)
+        self.assertIn("🧾 Order sizes in shares", text)
+        self.assertIn("• Polymarket NO × 50 · effective price $0.360 = $18", text)
+        self.assertIn("• Predict.Fun YES × 51.020408 · effective price $0.500 = $25", text)
         self.assertIn("📊 Volumes ratio: 1.39x", text)
         self.assertIn("🔗 Open markets:", text)
         self.assertIn('<a href="https://polymarket.com/market/manchester-united-win?r=qerasuu">Polymarket</a>', text)
@@ -270,8 +270,8 @@ class TelegramBotCommandsTests(unittest.TestCase):
             datetime_mock.now.return_value = datetime(2026, 3, 21, tzinfo=timezone.utc)
             text = _format_alert_message(opportunity, pair, market_a, market_b)
 
-        self.assertIn("• Grizzlies on Polymarket: effective price $0.360 = $18", text)
-        self.assertIn("• Hornets on Predict.Fun: effective price $0.500 = $25", text)
+        self.assertIn("• Polymarket Grizzlies × 50 · effective price $0.360 = $18", text)
+        self.assertIn("• Predict.Fun Hornets × 50 · effective price $0.500 = $25", text)
 
 
     def test_format_alert_message_shows_best_ask_when_it_differs_from_avg_fill(self):
@@ -979,7 +979,7 @@ class TelegramAlertDeliveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn("Market 1", text)
         self.assertIn("Market 2", text)
         self.assertIn("📈 ROI 12.00% · 💰 Profit $7 · 💵 Volume $43", text)
-        self.assertIn("🧾 Buy 50 shares each: Polymarket YES · Predict.Fun NO", text)
+        self.assertIn("🧾 Polymarket YES × 50 · Predict.Fun NO × 50", text)
         self.assertIn(
             '<a href="https://polymarket.com/market/manchester-united-win?r=qerasuu">Polymarket</a>',
             text,

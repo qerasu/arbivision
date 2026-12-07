@@ -284,6 +284,7 @@ class FanoutManager:
             max_capital=max_capital,
             max_polymarket_capital=max_polymarket_capital,
             max_predict_fun_capital=max_predict_fun_capital,
+            terms=books.get("terms"),
         )
         if current_result is None:
             return None

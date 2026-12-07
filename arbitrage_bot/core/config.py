@@ -55,8 +55,6 @@ class Settings:
         self.PREDICT_FUN_REST_RPS = _get_float_setting("PREDICT_FUN_REST_RPS", 4.0)
         self.ADMIN_API_TOKEN = os.getenv("ADMIN_API_TOKEN", "")
 
-        self.FEE_POLYMARKET_BPS = _get_float_setting("FEE_POLYMARKET_BPS", 90.0)
-        self.FEE_PREDICT_FUN_BPS = _get_float_setting("FEE_PREDICT_FUN_BPS", 100.0)
         self.ALERTS_DEDUPE_TTL_SECONDS = _get_int_setting("ALERTS_DEDUPE_TTL_SECONDS", 600)
         self.ALERTS_DELTA_PROFIT_THRESHOLD_USD = _get_float_setting("ALERTS_DELTA_PROFIT_THRESHOLD_USD", 3.0)
         self.ALERTS_DELTA_ROI_THRESHOLD_PERCENT = _get_float_setting("ALERTS_DELTA_ROI_THRESHOLD_PERCENT", 0.5)
