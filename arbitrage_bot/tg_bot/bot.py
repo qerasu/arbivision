@@ -239,7 +239,7 @@ def _format_market_links(market_a, market_b):
 
 def _build_market_url(market):
     platform = (market.platform or "").lower()
-    slug = market.slug or ""
+    slug = (market.slug or "").strip()
     raw_payload = getattr(market, "raw_payload_json", None) or {}
 
     for key in ("url", "marketUrl", "market_url", "shareUrl", "share_url"):
@@ -251,8 +251,16 @@ def _build_market_url(market):
     if slug.startswith("http://") or slug.startswith("https://"):
         return _append_referral_params(slug, platform)
 
-    if platform == "polymarket" and slug:
-        return _append_referral_params(f"https://polymarket.com/market/{slug}", platform)
+    if platform == "polymarket":
+        # polymarket redirects /market/<slug> to /event/... and strips query params like ?via=
+        event_slug = _extract_polymarket_event_slug(raw_payload)
+        market_slug = slug.strip("/")
+        if event_slug:
+            if market_slug and market_slug != event_slug:
+                return _append_referral_params(f"https://polymarket.com/event/{event_slug}/{market_slug}", platform)
+            return _append_referral_params(f"https://polymarket.com/event/{event_slug}", platform)
+        if market_slug:
+            return _append_referral_params(f"https://polymarket.com/market/{market_slug}", platform)
 
     if platform == "predict_fun":
         if slug:
@@ -261,6 +269,34 @@ def _build_market_url(market):
             return _append_referral_params(f"https://predict.fun/market/{market.platform_market_id}", platform)
 
     return None
+
+
+def _extract_polymarket_event_slug(raw_payload):
+    if not isinstance(raw_payload, dict):
+        return ""
+
+    for key in ("eventSlug", "event_slug"):
+        value = raw_payload.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip().strip("/")
+
+    events = raw_payload.get("events")
+    if isinstance(events, str):
+        try:
+            events = json.loads(events)
+        except json.JSONDecodeError:
+            return ""
+
+    if isinstance(events, list):
+        for item in events:
+            if not isinstance(item, dict):
+                continue
+            for key in ("slug", "ticker"):
+                value = item.get(key)
+                if isinstance(value, str) and value.strip():
+                    return value.strip().strip("/")
+
+    return ""
 
 
 def _normalize_market_url(value, platform):
@@ -291,9 +327,14 @@ def _append_referral_params(url, platform):
     query_params = dict(parse_qsl(parsed.query, keep_blank_values=True))
 
     if platform == "predict_fun":
-        query_params["ref"] = "077A2"
+        ref_code = (settings.PREDICT_FUN_REFERRAL_CODE or "").strip()
+        if ref_code:
+            query_params["ref"] = ref_code
     elif platform == "polymarket":
-        query_params["r"] = "qerasuu"
+        query_params.pop("r", None)
+        via_code = (settings.POLYMARKET_REFERRAL_VIA or "").strip()
+        if via_code:
+            query_params["via"] = via_code
     else:
         return url
 

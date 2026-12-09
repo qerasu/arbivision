@@ -2,8 +2,8 @@
 
 ## Что делает сервис
 
-- синхронизирует рынки с Polymarket и Predict.Fun
-- пересчитывает пары рынков при изменениях
+- синхронизирует рынки с [Polymarket](https://polymarket.com/?via=pavel-wgpy) и [Predict.Fun](https://predict.fun/?ref=077A2)
+- пересчитывает пары рынков только при изменениях
 - асинхронно проверяет ордербуки и рассчитывает прибыльные направления
 - отправлеяет алерты в Telegram, учитывая пользовательские фильтры
 - показывает статистику по пользователям в Telegram
@@ -98,6 +98,8 @@ utilities/
 | `TELEGRAM_BOT_TOKEN` | — | токен бота в Telegram |
 | `TELEGRAM_DEFAULT_CHAT_IDS` | — | резервный список получателей через запятую |
 | `TELEGRAM_SYSTEM_ERROR_CHAT_IDS` | — | чаты с доступом к `/stats` и основной список для системных ошибок |
+| `POLYMARKET_REFERRAL_VIA` | `pavel-wgpy` | реферальный параметр `via` для ссылок на Polymarket |
+| `PREDICT_FUN_REFERRAL_CODE` | `077A2` | реферальный код `ref` для ссылок на Predict.Fun |
 | `APP_RUNTIME_MODE` | `all` | `all`, `worker`, `telegram` или `api` |
 | `LOG_LEVEL` | `info` | уровень логирования |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | `arb_user` / `arb_pass` / `arbitrage_db` | учётные данные PostgreSQL |

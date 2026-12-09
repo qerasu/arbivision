@@ -1,9 +1,12 @@
 from datetime import datetime, timezone
+import html
 from math import isclose
+from urllib.parse import urlencode
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from arbitrage_bot.core.config import settings
 from arbitrage_bot.models.orm import SettingsRecord
 from arbitrage_bot.models.orm import Subscription
 from arbitrage_bot.models.orm import TelegramChat
@@ -416,11 +419,36 @@ def format_preferences_text(preferences, language=None):
     )
 
 
+def build_platform_home_url(platform):
+    if platform == "polymarket":
+        via_code = (settings.POLYMARKET_REFERRAL_VIA or "").strip()
+        if via_code:
+            return f"https://polymarket.com/?{urlencode({'via': via_code})}"
+        return "https://polymarket.com/"
+
+    if platform == "predict_fun":
+        ref_code = (settings.PREDICT_FUN_REFERRAL_CODE or "").strip()
+        if ref_code:
+            return f"https://predict.fun/?{urlencode({'ref': ref_code})}"
+        return "https://predict.fun/"
+
+    return None
+
+
+def _format_platform_home_link(platform, label):
+    url = build_platform_home_url(platform)
+    if url:
+        return f'<a href="{html.escape(url, quote=True)}">{html.escape(label)}</a>'
+    return html.escape(label)
+
+
 def format_home_text(preferences, language=None):
     lang = language or preferences.get("language")
     muted = preferences.get("muted", False)
     status_icon = "🔴" if muted else "🟢"
     status_label = translate(lang, "Paused", "На паузе") if muted else translate(lang, "Active", "Активен")
+    polymarket_link = _format_platform_home_link("polymarket", "Polymarket")
+    predict_fun_link = _format_platform_home_link("predict_fun", "Predict.Fun")
 
     filter_lines = []
     for field in SETTINGS_FIELDS:
@@ -433,7 +461,7 @@ def format_home_text(preferences, language=None):
 
     header = (
         f"{translate(lang, '🔎 Arbitrage Scanner', '🔎 Сканер арбитража')}\n\n"
-        f"{translate(lang, 'Monitors Polymarket and Predict.Fun for spread inefficiencies.', 'Следит за Polymarket и Predict.Fun и ищет рыночные неэффективности.')}\n\n"
+        f"{translate(lang, f'Monitors {polymarket_link} and {predict_fun_link} for spread inefficiencies.', f'Следит за {polymarket_link} и {predict_fun_link} и ищет рыночные неэффективности.')}\n\n"
         f"{status_icon} {translate(lang, 'Status', 'Статус')}: {status_label}\n"
         f"{translate(lang, 'Filters are applied to your personal alert stream.', 'Фильтры применяются только к вашему потоку алертов.')}"
     )
