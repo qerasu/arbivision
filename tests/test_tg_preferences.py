@@ -7,11 +7,13 @@ from unittest.mock import patch
 
 from sqlalchemy.exc import IntegrityError
 
+from arbitrage_bot.core.config import settings
 from arbitrage_bot.tg_bot.preferences import default_preferences
 from arbitrage_bot.tg_bot.preferences import ensure_telegram_user
 from arbitrage_bot.tg_bot.preferences import effective_min_roi
 from arbitrage_bot.tg_bot.preferences import extract_pair_close_datetime
 from arbitrage_bot.tg_bot.preferences import filter_reason_for_preferences
+from arbitrage_bot.tg_bot.preferences import format_home_text
 from arbitrage_bot.tg_bot.preferences import format_preferences_text
 
 
@@ -433,3 +435,25 @@ class TelegramEnsureUserTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(result, existing_chat)
         self.assertEqual(db.rollback_calls, 1)
         self.assertEqual(db.commit_calls, 1)
+
+
+    def test_format_home_text_includes_referral_links_in_en_and_ru(self):
+        en_text = format_home_text({"muted": False, "language": "en"})
+        ru_text = format_home_text({"muted": False, "language": "ru"})
+
+        self.assertIn('<a href="https://polymarket.com/?via=pavel-wgpy">Polymarket</a>', en_text)
+        self.assertIn('<a href="https://predict.fun/?ref=077A2">Predict.Fun</a>', en_text)
+        self.assertIn('<a href="https://polymarket.com/?via=pavel-wgpy">Polymarket</a>', ru_text)
+        self.assertIn('<a href="https://predict.fun/?ref=077A2">Predict.Fun</a>', ru_text)
+
+
+    def test_format_home_text_falls_back_to_plain_polymarket_url_when_via_is_empty(self):
+        original_via = settings.POLYMARKET_REFERRAL_VIA
+        settings.POLYMARKET_REFERRAL_VIA = ""
+        try:
+            text = format_home_text({"muted": False, "language": "en"})
+        finally:
+            settings.POLYMARKET_REFERRAL_VIA = original_via
+
+        self.assertIn('<a href="https://polymarket.com/">Polymarket</a>', text)
+        self.assertNotIn("?via=", text)

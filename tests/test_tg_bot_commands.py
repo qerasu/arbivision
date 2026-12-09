@@ -25,6 +25,7 @@ from arbitrage_bot.tg_bot.handlers import _build_settings_keyboard
 from arbitrage_bot.tg_bot.handlers import _apply_setting_update
 from arbitrage_bot.tg_bot.handlers import _format_admin_stats_text
 from arbitrage_bot.tg_bot.handlers import _load_admin_stats
+from arbitrage_bot.tg_bot.handlers import cmd_start
 from arbitrage_bot.tg_bot.handlers import cmd_stats
 from arbitrage_bot.tg_bot.handlers import on_plain_text_setting
 from arbitrage_bot.tg_bot.handlers import _safe_answer_callback
@@ -228,7 +229,7 @@ class TelegramBotCommandsTests(unittest.TestCase):
         self.assertIn("• Predict.Fun YES × 51.020408 · effective price $0.500 = $25", text)
         self.assertIn("📊 Volumes ratio: 1.39x", text)
         self.assertIn("🔗 Open markets:", text)
-        self.assertIn('<a href="https://polymarket.com/market/manchester-united-win?r=qerasuu">Polymarket</a>', text)
+        self.assertIn('<a href="https://polymarket.com/market/manchester-united-win?via=pavel-wgpy">Polymarket</a>', text)
         self.assertIn('<a href="https://predict.fun/market/pf-123?ref=077A2">Predict.Fun</a>', text)
 
 
@@ -326,6 +327,83 @@ class TelegramBotCommandsTests(unittest.TestCase):
         url = _build_market_url(market)
 
         self.assertEqual(url, "https://predict.fun/market/epl-bre-eve-2026-04-11?ref=077A2")
+
+
+    def test_build_market_url_replaces_legacy_polymarket_ref_with_via_and_preserves_other_params(self):
+        market = SimpleNamespace(
+            platform="polymarket",
+            slug="manchester-united-win",
+            raw_payload_json={"url": "https://polymarket.com/event/epl/manchester-united-win?r=old&tid=123"},
+        )
+
+        url = _build_market_url(market)
+
+        self.assertEqual(url, "https://polymarket.com/event/epl/manchester-united-win?tid=123&via=pavel-wgpy")
+
+
+    def test_build_market_url_omits_via_when_polymarket_referral_is_empty(self):
+        market = SimpleNamespace(
+            platform="polymarket",
+            slug="manchester-united-win",
+            raw_payload_json={},
+        )
+        original_via = settings.POLYMARKET_REFERRAL_VIA
+        settings.POLYMARKET_REFERRAL_VIA = ""
+        try:
+            url = _build_market_url(market)
+        finally:
+            settings.POLYMARKET_REFERRAL_VIA = original_via
+
+        self.assertEqual(url, "https://polymarket.com/market/manchester-united-win")
+
+
+    def test_build_market_url_uses_polymarket_event_and_market_slug_when_different(self):
+        market = SimpleNamespace(
+            platform="polymarket",
+            slug="will-gavin-newsom-win-the-2028-democratic-presidential-nomination-568",
+            raw_payload_json={"events": [{"slug": "democratic-presidential-nominee-2028"}]},
+        )
+
+        url = _build_market_url(market)
+
+        self.assertEqual(
+            url,
+            "https://polymarket.com/event/democratic-presidential-nominee-2028/will-gavin-newsom-win-the-2028-democratic-presidential-nomination-568?via=pavel-wgpy",
+        )
+
+
+    def test_build_market_url_uses_polymarket_event_slug_when_same_as_market_slug(self):
+        market = SimpleNamespace(
+            platform="polymarket",
+            slug="xi-jinping-out-before-2027",
+            raw_payload_json={"events": [{"slug": "xi-jinping-out-before-2027"}]},
+        )
+
+        url = _build_market_url(market)
+
+        self.assertEqual(url, "https://polymarket.com/event/xi-jinping-out-before-2027?via=pavel-wgpy")
+
+
+    def test_build_market_url_parses_json_events_and_falls_back_when_missing(self):
+        market_json_events = SimpleNamespace(
+            platform="polymarket",
+            slug="will-gavin-newsom-win",
+            raw_payload_json={"events": '[{"slug": "democratic-presidential-nominee-2028"}]'},
+        )
+        market_no_events = SimpleNamespace(
+            platform="polymarket",
+            slug="manchester-united-win",
+            raw_payload_json={},
+        )
+
+        self.assertEqual(
+            _build_market_url(market_json_events),
+            "https://polymarket.com/event/democratic-presidential-nominee-2028/will-gavin-newsom-win?via=pavel-wgpy",
+        )
+        self.assertEqual(
+            _build_market_url(market_no_events),
+            "https://polymarket.com/market/manchester-united-win?via=pavel-wgpy",
+        )
 
 
     def test_format_inactive_chat_text_prompts_start(self):
@@ -728,7 +806,48 @@ class TelegramBotSettingsUpdateTests(unittest.IsolatedAsyncioTestCase):
         message.answer.assert_awaited_once()
         sent_text = message.answer.await_args.args[0]
         self.assertIn("buttons below", sent_text.lower())
+        self.assertIn("Settings", sent_text)
+        self.assertEqual(message.answer.await_args.kwargs["parse_mode"], "HTML")
+        self.assertTrue(message.answer.await_args.kwargs["link_preview_options"].is_disabled)
+        self.assertIn('<a href="https://polymarket.com/?via=pavel-wgpy">Polymarket</a>', sent_text)
+        self.assertIn('<a href="https://predict.fun/?ref=077A2">Predict.Fun</a>', sent_text)
         clear_mock.assert_awaited_once()
+
+
+    async def test_cmd_start_sends_home_with_html_referral_links_and_disabled_preview(self):
+        message = AsyncMock()
+        message.chat.id = 123
+
+        with patch(
+            "arbitrage_bot.tg_bot.handlers.AsyncSessionLocal",
+            return_value=FakeSessionContext(),
+        ), patch(
+            "arbitrage_bot.tg_bot.handlers.get_user_preferences",
+            new=AsyncMock(
+                return_value={
+                    "min_roi_percent": 2.0,
+                    "min_capital_usd": 10.0,
+                    "max_capital_usd": 50.0,
+                    "max_polymarket_capital_usd": None,
+                    "max_predict_fun_capital_usd": None,
+                    "min_profit_usd": None,
+                    "max_days_to_close": 15,
+                    "muted": False,
+                    "language": "en",
+                }
+            ),
+        ), patch(
+            "arbitrage_bot.tg_bot.handlers.clear_ui_state",
+            new=AsyncMock(),
+        ):
+            await cmd_start(message)
+
+        message.answer.assert_awaited_once()
+        sent_text = message.answer.await_args.args[0]
+        self.assertEqual(message.answer.await_args.kwargs["parse_mode"], "HTML")
+        self.assertTrue(message.answer.await_args.kwargs["link_preview_options"].is_disabled)
+        self.assertIn('<a href="https://polymarket.com/?via=pavel-wgpy">Polymarket</a>', sent_text)
+        self.assertIn('<a href="https://predict.fun/?ref=077A2">Predict.Fun</a>', sent_text)
 
 
     async def test_on_plain_text_setting_prompts_start_for_unregistered_chat(self):
@@ -981,7 +1100,7 @@ class TelegramAlertDeliveryTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("📈 ROI 12.00% · 💰 Profit $7 · 💵 Volume $43", text)
         self.assertIn("🧾 Polymarket YES × 50 · Predict.Fun NO × 50", text)
         self.assertIn(
-            '<a href="https://polymarket.com/market/manchester-united-win?r=qerasuu">Polymarket</a>',
+            '<a href="https://polymarket.com/market/manchester-united-win?via=pavel-wgpy">Polymarket</a>',
             text,
         )
         self.assertIn(
