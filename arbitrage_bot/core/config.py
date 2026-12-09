@@ -86,6 +86,8 @@ class Settings:
         self.TELEGRAM_ALERT_RETRY_QUEUE_MAX_SIZE = _get_int_setting("TELEGRAM_ALERT_RETRY_QUEUE_MAX_SIZE", 1000)
         self.TELEGRAM_SYSTEM_ERROR_COOLDOWN_SECONDS = _get_float_setting("TELEGRAM_SYSTEM_ERROR_COOLDOWN_SECONDS", 300.0)
         self.APP_RUNTIME_MODE = os.getenv("APP_RUNTIME_MODE", "all").strip().lower()
+        self.POLYMARKET_REFERRAL_VIA = os.getenv("POLYMARKET_REFERRAL_VIA", "pavel-wgpy").strip()
+        self.PREDICT_FUN_REFERRAL_CODE = os.getenv("PREDICT_FUN_REFERRAL_CODE", "077A2").strip()
 
 
     @property
