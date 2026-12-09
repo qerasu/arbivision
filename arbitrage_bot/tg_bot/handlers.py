@@ -3,6 +3,7 @@ from aiogram.filters import Command
 from aiogram.exceptions import TelegramBadRequest
 from aiogram.types import InlineKeyboardButton
 from aiogram.types import InlineKeyboardMarkup
+from aiogram.types import LinkPreviewOptions
 from sqlalchemy import func
 from sqlalchemy import select
 
@@ -32,6 +33,7 @@ from arbitrage_bot.tg_bot.preferences import set_ui_state
 from arbitrage_bot.tg_bot.preferences import toggle_mute
 
 router = Router()
+_HOME_LINK_PREVIEW_OPTIONS = LinkPreviewOptions(is_disabled=True)
 
 @router.message(Command("start"))
 async def cmd_start(message):
@@ -51,6 +53,8 @@ async def cmd_start(message):
     await message.answer(
         format_home_text(preferences),
         reply_markup=_build_home_keyboard(preferences, chat_id=message.chat.id),
+        parse_mode="HTML",
+        link_preview_options=_HOME_LINK_PREVIEW_OPTIONS,
     )
 
 
@@ -84,6 +88,8 @@ async def on_language_callback(callback):
         callback,
         format_home_text(preferences),
         reply_markup=_build_home_keyboard(preferences, chat_id=callback.message.chat.id),
+        parse_mode="HTML",
+        link_preview_options=_HOME_LINK_PREVIEW_OPTIONS,
     )
     await _safe_answer_callback(callback)
 
@@ -100,6 +106,8 @@ async def on_nav_callback(callback):
                 callback,
                 format_home_text(preferences),
                 reply_markup=_build_home_keyboard(preferences, chat_id=callback.message.chat.id),
+                parse_mode="HTML",
+                link_preview_options=_HOME_LINK_PREVIEW_OPTIONS,
             )
         elif action == "settings":
             preferences = await get_user_preferences(session, callback.message.chat.id)
@@ -123,6 +131,8 @@ async def on_nav_callback(callback):
                 callback,
                 format_home_text(preferences),
                 reply_markup=_build_home_keyboard(preferences, chat_id=callback.message.chat.id),
+                parse_mode="HTML",
+                link_preview_options=_HOME_LINK_PREVIEW_OPTIONS,
             )
             try:
                 await callback.answer(toast, show_alert=False)
@@ -226,6 +236,8 @@ async def on_plain_text_setting(message):
     await message.answer(
         _format_unhandled_message_text(preferences),
         reply_markup=_build_home_keyboard(preferences, chat_id=message.chat.id),
+        parse_mode="HTML",
+        link_preview_options=_HOME_LINK_PREVIEW_OPTIONS,
     )
 
 
@@ -403,11 +415,16 @@ def _parse_setting_value(field_name, raw_value, language=None):
     raise ValueError(translate(language, "Unsupported setting.", "Неподдерживаемая настройка."))
 
 
-async def _safe_edit_text(callback, text, reply_markup):
+async def _safe_edit_text(callback, text, reply_markup, parse_mode=None, link_preview_options=None):
+    kwargs = {"reply_markup": reply_markup}
+    if parse_mode is not None:
+        kwargs["parse_mode"] = parse_mode
+    if link_preview_options is not None:
+        kwargs["link_preview_options"] = link_preview_options
     try:
         await callback.message.edit_text(
             text,
-            reply_markup=reply_markup,
+            **kwargs,
         )
     except TelegramBadRequest as exc:
         if "message is not modified" not in str(exc).lower():
